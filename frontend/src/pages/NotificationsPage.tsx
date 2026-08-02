@@ -1,0 +1,5 @@
+import { Box, Stack, Typography } from '@mui/material';
+import { useQuery } from '@tanstack/react-query';
+import { getPage } from '../api/client';
+
+export function NotificationsPage() { const notifications = useQuery({ queryKey: ['notifications'], queryFn: () => getPage<any>('/notifications', '', { limit: 100 }), retry: false }); return <Stack spacing={3}><Box><Typography className="page-heading" variant="h4">Notifications</Typography><Typography color="text.secondary">Course updates, assignment grades, and upcoming payment reminders.</Typography></Box><Box className="surface" sx={{ p: 2.5 }}><Stack gap={0}>{(notifications.data?.items ?? []).map((item: any) => <Box className="data-row" key={item.id}><Box sx={{ flex: 1 }}><Typography fontWeight={800}>{item.title}</Typography><Typography className="section-sub">{item.body}</Typography></Box>{!item.is_read && <span className="tag tag-purple">New</span>}</Box>)}{!notifications.data?.items?.length && <Box className="empty-state">You are all caught up.</Box>}</Stack></Box></Stack>; }
