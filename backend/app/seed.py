@@ -12,6 +12,7 @@ from app.models import (
     Attendance,
     Batch,
     Course,
+    CourseEducator,
     CourseStatus,
     Chapter,
     Discussion,
@@ -62,11 +63,14 @@ def run() -> None:
         admin = user(db, "admin@rajcoach.in", UserRole.admin, "Raj Coach Admin")
         staff = user(db, "staff@rajcoach.in", UserRole.staff, "Maya Sharma")
         educator = user(db, "educator@rajcoach.in", UserRole.educator, "Dr. Arjun Mehta")
+        educator_two = user(db, "educator2@rajcoach.in", UserRole.educator, "Priya Nair")
         student = user(db, "student@rajcoach.in", UserRole.student, "Aarav Kumar")
         if not staff.staff_profile:
             db.add(StaffProfile(user_id=staff.id, department="Operations", designation="Academic Manager"))
         if not educator.educator_profile:
             db.add(EducatorProfile(user_id=educator.id, specialization="Physics and Python"))
+        if not educator_two.educator_profile:
+            db.add(EducatorProfile(user_id=educator_two.id, specialization="Biology and Academic Mentoring"))
         if not student.student_profile:
             db.add(
                 StudentProfile(
@@ -112,6 +116,8 @@ def run() -> None:
                 db.add(course)
                 db.flush()
             created_courses.append(course)
+            if not db.scalar(select(CourseEducator).where(CourseEducator.course_id == course.id, CourseEducator.educator_id == educator_two.id)):
+                db.add(CourseEducator(course_id=course.id, educator_id=educator_two.id))
 
         for course in created_courses:
             subject = db.scalar(select(Subject).where(Subject.course_id == course.id))
@@ -192,7 +198,7 @@ def run() -> None:
                     )
                 )
             if not db.scalar(select(Assignment).where(Assignment.course_id == course.id)):
-                db.add(Assignment(course_id=course.id, title=f"{course.name} Assignment 1", description="Solve the practice set.", due_at=datetime.utcnow() + timedelta(days=7)))
+                db.add(Assignment(course_id=course.id, title=f"{course.name} Assignment 1", description="Solve the practice set.", assignment_link="https://example.com/assignment-brief", submission_link="https://forms.gle/demo-submission", start_at=datetime.utcnow(), end_at=datetime.utcnow() + timedelta(days=7), due_at=datetime.utcnow() + timedelta(days=7), max_marks=100))
             if not db.scalar(select(Quiz).where(Quiz.course_id == course.id)):
                 db.add(Quiz(course_id=course.id, title=f"{course.name} Quiz 1", time_limit_minutes=20, is_published=True))
             test = db.scalar(select(Test).where(Test.course_id == course.id))

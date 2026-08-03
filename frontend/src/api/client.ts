@@ -104,6 +104,14 @@ export type Schedule = {
   resource_link?: string | null;
 };
 
+export function isSessionJoinable(session: Pick<Schedule, 'scheduled_date' | 'start_time' | 'end_time' | 'status' | 'meeting_link'>) {
+  if (!session.meeting_link || session.status === 'completed' || session.status === 'cancelled') return false;
+  const start = new Date(`${session.scheduled_date}T${session.start_time}:00`);
+  const end = new Date(`${session.scheduled_date}T${session.end_time}:00`);
+  const now = new Date();
+  return now >= start && now <= end;
+}
+
 export type Announcement = {
   id: string;
   course_id?: string;
