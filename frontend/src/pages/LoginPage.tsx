@@ -1,12 +1,14 @@
 import { FormEvent, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Alert, Box, Button, Container, Divider, Paper, Stack, TextField, Typography } from '@mui/material';
 import LoginIcon from '@mui/icons-material/Login';
 import { login } from '../api/client';
 
 export function LoginPage() {
   const navigate = useNavigate();
-  const [email, setEmail] = useState('admin@rajcoach.in');
+  const [searchParams] = useSearchParams();
+  const courseId = searchParams.get('course');
+  const [email, setEmail] = useState('student@rajcoach.in');
   const [password, setPassword] = useState('Password123!');
   const [error, setError] = useState('');
 
@@ -15,7 +17,7 @@ export function LoginPage() {
     setError('');
     try {
       await login(email, password);
-      navigate('/app/dashboard');
+      navigate(courseId ? `/courses/${courseId}` : '/app/dashboard');
     } catch {
       setError('Invalid email or password');
     }
@@ -24,16 +26,16 @@ export function LoginPage() {
   const openDemo = (role: 'admin' | 'staff' | 'educator' | 'student') => {
     localStorage.setItem('access_token', 'demo-token');
     localStorage.setItem('demo_role', role);
-    navigate('/app/dashboard');
+    navigate(courseId ? `/courses/${courseId}` : '/app/dashboard');
   };
 
-  return (
-    <Box sx={{ minHeight: '100vh', display: 'grid', placeItems: 'center', background: '#f7f9fc', p: 2 }}>
+return (
+    <Box sx={{ minHeight: '70vh', display: 'grid', placeItems: 'center', py: 6 }}>
       <Container maxWidth="md">
       <Paper sx={{ p: { xs: 3, md: 6 }, borderRadius: 5, border: '1px solid #e7ebf1', boxShadow: '0 24px 70px #33415510' }}>
         <Stack spacing={3} component="form" onSubmit={submit}>
           <Typography variant="h4" sx={{ fontFamily: 'Plus Jakarta Sans', fontWeight: 800 }}>Welcome back</Typography>
-          <Typography color="text.secondary">Sign in to continue to your learning workspace.</Typography>
+          <Typography color="text.secondary">{courseId ? 'Sign in to select your course fee plan and continue to enrollment.' : 'Sign in to continue to your learning workspace.'}</Typography>
           {error && <Alert severity="error">{error}</Alert>}
           <TextField label="Email" type="email" value={email} onChange={(event) => setEmail(event.target.value)} fullWidth required />
           <TextField label="Password" type="password" value={password} onChange={(event) => setPassword(event.target.value)} fullWidth required />
@@ -41,12 +43,11 @@ export function LoginPage() {
             Login
           </Button>
           <Box>
-            <Button component={Link} to="/register">Create student account</Button>
+            <Button component={Link} to={courseId ? `/register?course=${courseId}` : '/register'}>Create student account</Button>
             <Button component={Link} to="/">Back home</Button>
           </Box>
-          <Alert severity="info">
-            Demo users: admin@rajcoach.in, staff@rajcoach.in, educator@rajcoach.in, student@rajcoach.in. Password: Password123!
-          </Alert>
+          {searchParams.get('registered') && <Alert severity="success">Account created. Sign in to continue with your enrollment.</Alert>}
+          <Alert severity="info">Demo users: admin@rajcoach.in, staff@rajcoach.in, educator@rajcoach.in, student@rajcoach.in. Password: Password123!</Alert>
           <Divider />
           <Typography fontWeight={700}>Preview a role-scoped workspace</Typography>
           <Stack direction="row" gap={1} flexWrap="wrap">

@@ -47,9 +47,9 @@ export function AppLayout({ children }: PropsWithChildren) {
       <aside className="sidebar">
         <Box className="brand-lockup">
           <Box className="brand-mark">R</Box>
-          <Box><Typography className="brand-name">raj coach</Typography><Typography className="brand-sub">LEARNING STUDIO</Typography></Box>
+          <Box><Typography className="brand-name">RAJ PCM AI</Typography><Typography className="brand-sub">CLASSES · LEARNING STUDIO</Typography></Box>
         </Box>
-        <Box className="workspace-switcher"><Box className="workspace-avatar">RC</Box><Box sx={{ minWidth: 0, flex: 1 }}><Typography noWrap fontWeight={700}>Raj Coach Institute</Typography><Typography noWrap variant="caption" color="text.secondary">Main workspace</Typography></Box><Typography color="text.secondary">⌄</Typography></Box>
+        <Box className="workspace-switcher"><Box className="workspace-avatar">RP</Box><Box sx={{ minWidth: 0, flex: 1 }}><Typography noWrap fontWeight={700}>RAJ PCM AI CLASSES</Typography><Typography noWrap variant="caption" color="text.secondary">Student workspace</Typography></Box><Typography color="text.secondary">⌄</Typography></Box>
         <Typography className="nav-label">WORKSPACE</Typography>
         <Stack gap={0.5} className="side-nav">
           {visibleNav.map((item) => <Button key={item.path} component={Link} to={item.path} className={location.pathname === item.path ? 'nav-item active' : 'nav-item'} startIcon={item.icon}>{item.label}</Button>)}

@@ -1,10 +1,10 @@
 import axios from 'axios';
 
 export const api = axios.create({
-  baseURL: import.meta.env.VITE_API_URL ?? 'http://localhost:8000/api/v1',
+  baseURL: import.meta.env.VITE_API_URL ?? 'http://localhost:8001/api/v1',
 });
 
-export const instituteName = import.meta.env.VITE_INSTITUTE_NAME ?? 'Raj Coach LMS';
+export const instituteName = import.meta.env.VITE_INSTITUTE_NAME ?? 'RAJ PCM AI CLASSES';
 
 api.interceptors.request.use((config) => {
   const token = localStorage.getItem('access_token');
@@ -62,6 +62,65 @@ export type FeeScheme = {
   grace_days: number;
   access_days_per_payment: number;
   is_active: boolean;
+};
+
+export type PublicCourseDetail = {
+  course: Course;
+  fee_schemes: FeeScheme[];
+  learning_outcomes: string[];
+  live_classes_per_week: number;
+};
+
+export type StudentProfile = {
+  date_of_birth?: string | null;
+  gender?: string | null;
+  class_level?: string | null;
+  school_name?: string | null;
+  parent_name?: string | null;
+  parent_contact_number?: string | null;
+  address?: string | null;
+  city?: string | null;
+  state?: string | null;
+  pincode?: string | null;
+};
+
+export type UserDetail = User & {
+  student_profile?: StudentProfile | null;
+  suspended_reason?: string | null;
+};
+
+export type Enrollment = {
+  id: string;
+  course_id: string;
+  progress_percent: number;
+  is_active: boolean;
+  access_until?: string | null;
+  payment_state: string;
+  fee_scheme_id?: string | null;
+  blocked_reason?: string | null;
+  blocked_at?: string | null;
+};
+
+export type UserDetailResponse = {
+  user: UserDetail;
+  student_profile?: StudentProfile | null;
+  enrolled_courses: Array<{
+    enrollment: Enrollment;
+    course: Course;
+    fee_scheme?: FeeScheme | null;
+  }>;
+  payments: PaymentOrder[];
+  analytics: {
+    enrolled_courses: number;
+    attendance_percent: number;
+    paid_amount: number;
+    pending_dues: number;
+  };
+};
+
+export type CourseEditDetail = {
+  course: Course;
+  fee_schemes: FeeScheme[];
 };
 
 export type PaymentOrder = {
@@ -166,6 +225,11 @@ export async function getPage<T>(path: string, search = '', params: Record<strin
 
 export async function publicCourses(search = '') {
   const { data } = await api.get<Page<Course>>('/public/courses', { params: { search } });
+  return data;
+}
+
+export async function publicCourseDetail(courseId: string) {
+  const { data } = await api.get<PublicCourseDetail>(`/public/courses/${courseId}`);
   return data;
 }
 
@@ -284,5 +348,44 @@ export async function upsertAttendance(payload: Record<string, unknown>) {
 
 export async function createInternalUser(payload: Record<string, unknown>) {
   const { data } = await api.post<User>('/auth/users', payload);
+  return data;
+}
+
+export async function courseEditDetail(courseId: string) {
+  const { data } = await api.get<CourseEditDetail>(`/courses/${courseId}/detail`);
+  return data;
+}
+
+export async function createFeeScheme(payload: Record<string, unknown>) {
+  const { data } = await api.post<FeeScheme>('/fee-schemes', payload);
+  return data;
+}
+
+export async function updateFeeScheme(schemeId: string, payload: Record<string, unknown>) {
+  const { data } = await api.put<FeeScheme>(`/fee-schemes/${schemeId}`, payload);
+  return data;
+}
+
+export async function deleteFeeScheme(schemeId: string) {
+  await api.delete(`/fee-schemes/${schemeId}`);
+}
+
+export async function setEnrollmentAccess(userId: string, courseId: string, payload: Record<string, unknown>) {
+  const { data } = await api.put<Enrollment>(`/users/${userId}/enrollments/${courseId}/access`, payload);
+  return data;
+}
+
+export async function blockEnrollmentAccess(userId: string, courseId: string, payload: Record<string, unknown>) {
+  const { data } = await api.put<Enrollment>(`/users/${userId}/enrollments/${courseId}/block`, payload);
+  return data;
+}
+
+export async function updateStudentProfile(userId: string, payload: Record<string, unknown>) {
+  const { data } = await api.put<UserDetail>(`/auth/users/${userId}/student-profile`, payload);
+  return data;
+}
+
+export async function blockUserAccount(userId: string, payload: { reason: string; blocked: boolean }) {
+  const { data } = await api.put<UserDetail>(`/auth/users/${userId}/block`, payload);
   return data;
 }

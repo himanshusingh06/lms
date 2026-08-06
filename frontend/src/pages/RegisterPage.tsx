@@ -1,5 +1,5 @@
 import { FormEvent, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Alert, Button, Container, Paper, Stack, TextField, Typography } from '@mui/material';
 import Grid2 from '@mui/material/Grid2';
 import PersonAddIcon from '@mui/icons-material/PersonAdd';
@@ -23,6 +23,8 @@ const fields = [
 
 export function RegisterPage() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const courseId = searchParams.get('course');
   const [form, setForm] = useState<Record<string, string>>({ password: '', confirm_password: '' });
   const [error, setError] = useState('');
 
@@ -33,17 +35,18 @@ export function RegisterPage() {
     setError('');
     try {
       await api.post('/auth/register/student', form);
-      navigate('/login');
+      navigate(courseId ? `/login?course=${courseId}&registered=1` : '/login?registered=1');
     } catch {
       setError('Registration failed. Check required fields and try again.');
     }
   };
 
-  return (
+return (
     <Container maxWidth="md" sx={{ py: 5 }}>
       <Paper sx={{ p: 4 }}>
         <Stack spacing={3} component="form" onSubmit={submit}>
-          <Typography variant="h4">Student Registration</Typography>
+          <Typography variant="h4">Create your student account</Typography>
+          <Typography color="text.secondary">{courseId ? 'Create your account first. You’ll return to your course to select a fee plan and enroll.' : 'Register once to browse, enroll, and access your courses.'}</Typography>
           {error && <Alert severity="error">{error}</Alert>}
           <Grid2 container spacing={2}>
             {fields.map(([key, label]) => (
@@ -68,7 +71,7 @@ export function RegisterPage() {
           </Grid2>
           <Stack direction="row" spacing={2}>
             <Button type="submit" variant="contained" startIcon={<PersonAddIcon />}>Register</Button>
-            <Button component={Link} to="/login">Login</Button>
+            <Button component={Link} to={courseId ? `/login?course=${courseId}` : '/login'}>Login</Button>
           </Stack>
         </Stack>
       </Paper>

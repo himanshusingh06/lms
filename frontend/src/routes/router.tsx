@@ -1,6 +1,7 @@
 import { createBrowserRouter, Navigate } from 'react-router-dom';
 import type React from 'react';
 import { AppLayout } from '../layouts/AppLayout';
+import { PublicLayout } from '../layouts/PublicLayout';
 import { HomePage } from '../pages/HomePage';
 import { LoginPage } from '../pages/LoginPage';
 import { RegisterPage } from '../pages/RegisterPage';
@@ -12,10 +13,13 @@ import { UsersPage } from '../pages/UsersPage';
 import { SimpleResourcePage } from '../pages/SimpleResourcePage';
 import { ProfilePage } from '../pages/ProfilePage';
 import { CourseDetailPage } from '../pages/CourseDetailPage';
+import { CourseFormPage } from '../pages/CourseFormPage';
 import { AnalyticsPage } from '../pages/AnalyticsPage';
 import { AttendancePage } from '../pages/AttendancePage';
 import { NotificationsPage } from '../pages/NotificationsPage';
 import { UserDetailPage } from '../pages/UserDetailPage';
+import { PublicCoursesPage } from '../pages/PublicCoursesPage';
+import { PublicCourseDetailPage } from '../pages/PublicCourseDetailPage';
 
 function Protected({ children }: { children: React.ReactNode }) {
   return localStorage.getItem('access_token') ? <>{children}</> : <Navigate to="/login" replace />;
@@ -23,8 +27,10 @@ function Protected({ children }: { children: React.ReactNode }) {
 
 export const router = createBrowserRouter([
   { path: '/', element: <HomePage /> },
-  { path: '/login', element: <LoginPage /> },
-  { path: '/register', element: <RegisterPage /> },
+  { path: '/courses', element: <PublicLayout><PublicCoursesPage /></PublicLayout> },
+  { path: '/courses/:courseId', element: <PublicLayout><PublicCourseDetailPage /></PublicLayout> },
+  { path: '/login', element: <PublicLayout><LoginPage /></PublicLayout> },
+  { path: '/register', element: <PublicLayout><RegisterPage /></PublicLayout> },
   {
     path: '/app/payments',
     element: (
@@ -60,6 +66,26 @@ export const router = createBrowserRouter([
       <Protected>
         <AppLayout>
           <CoursesPage />
+        </AppLayout>
+      </Protected>
+    ),
+  },
+{
+    path: '/app/courses/new',
+    element: (
+      <Protected>
+        <AppLayout>
+          <CourseFormPage />
+        </AppLayout>
+      </Protected>
+    ),
+  },
+  {
+    path: '/app/courses/edit/:courseId',
+    element: (
+      <Protected>
+        <AppLayout>
+          <CourseFormPage />
         </AppLayout>
       </Protected>
     ),
