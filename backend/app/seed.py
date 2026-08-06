@@ -60,7 +60,7 @@ def run() -> None:
     Base.metadata.create_all(bind=engine)
     db = SessionLocal()
     try:
-        admin = user(db, "admin@rajcoach.in", UserRole.admin, "Raj Coach Admin")
+        admin = user(db, "admin@rajcoach.in", UserRole.admin, "RAJ PCM AI Admin")
         staff = user(db, "staff@rajcoach.in", UserRole.staff, "Maya Sharma")
         educator = user(db, "educator@rajcoach.in", UserRole.educator, "Dr. Arjun Mehta")
         educator_two = user(db, "educator2@rajcoach.in", UserRole.educator, "Priya Nair")
@@ -212,8 +212,8 @@ def run() -> None:
             if not db.scalar(select(Announcement).where(Announcement.course_id == course.id)):
                 db.add(Announcement(course_id=course.id, title="Welcome batch", body="Welcome to your course. Check the schedule tab.", posted_by_id=staff.id))
 
-        if not db.scalar(select(Notification).where(Notification.title == "Welcome to Raj Coach LMS")):
-            db.add(Notification(user_id=student.id, title="Welcome to Raj Coach LMS", body="Your demo enrollment is ready.", channel="in_app"))
+        if not db.scalar(select(Notification).where(Notification.title == "Welcome to RAJ PCM AI CLASSES")):
+            db.add(Notification(user_id=student.id, title="Welcome to RAJ PCM AI CLASSES", body="Your demo enrollment is ready.", channel="in_app"))
 
         first_scheme = db.scalar(select(FeeScheme).limit(1))
         demo_order_id = f"LMS-DEMO-PENDING-{str(student.id)[:8]}"

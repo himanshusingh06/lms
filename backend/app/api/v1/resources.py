@@ -44,8 +44,12 @@ from app.schemas.common import (
     DashboardRead,
     DiscussionIn,
     DiscussionRead,
+    EnrollmentAccessIn,
+    EnrollmentBlockIn,
+    EnrollmentRead,
     FeeSchemeIn,
     FeeSchemeRead,
+FeeSchemeUpdate,
     MaterialIn,
     MaterialRead,
     NotificationIn,
@@ -63,9 +67,12 @@ from app.schemas.common import (
     SubmissionGradeIn,
     GradebookIn,
     SubmissionRead,
+    StudentProfileRead,
     TestIn,
     TestRead,
+    UserDetailRead,
     UserRead,
+    PublicCourseDetail,
 )
 from app.services.payments import apply_verified_payment, create_payment_order, mark_overdue_orders, verify_payment
 
@@ -113,6 +120,34 @@ def public_courses(
     total = db.scalar(select(func.count()).select_from(stmt.subquery())) or 0
     items = db.scalars(stmt.order_by(Course.created_at.desc()).limit(limit).offset(offset)).all()
     return Page[CourseRead](items=items, total=total, limit=limit, offset=offset)
+
+
+@router.get("/public/courses/{course_id}", response_model=PublicCourseDetail)
+def public_course_detail(course_id: str, db: Session = Depends(get_db)) -> PublicCourseDetail:
+    """Expose a published course and its active plans without exposing LMS content."""
+    try:
+        normalized_course_id = UUID(course_id)
+    except (ValueError, TypeError):
+        raise HTTPException(status_code=404, detail="Course not found") from None
+    course = db.get(Course, normalized_course_id)
+    if not course or course.status != CourseStatus.published:
+        raise HTTPException(status_code=404, detail="Course not found")
+    schemes = db.scalars(
+        select(FeeScheme)
+        .where(FeeScheme.course_id == course.id, FeeScheme.is_active.is_(True))
+        .order_by(FeeScheme.total_amount.asc())
+    ).all()
+    outcomes = [
+        "Live, interactive PCM classes with doubt support",
+        "Concept notes, practice sheets, and recorded revision access",
+        "Regular tests with a clear progress view for every learner",
+    ]
+    return PublicCourseDetail(
+        course=CourseRead.model_validate(course),
+        fee_schemes=[FeeSchemeRead.model_validate(scheme) for scheme in schemes],
+        learning_outcomes=outcomes,
+        live_classes_per_week=5,
+    )
 
 
 def paginate_query(db: Session, model: type, search: str | None, limit: int, offset: int) -> Page[Any]:
@@ -197,7 +232,84 @@ def user_detail(user_id: str, db: Session = Depends(get_db), _: User = Depends(s
     courses = db.scalars(select(Course).where(Course.id.in_(course_ids) if course_ids else false())).all()
     payments = db.scalars(select(PaymentOrder).where(PaymentOrder.student_id == user.id).order_by(PaymentOrder.due_date.asc())).all()
     attendance = db.scalars(select(Attendance).where(Attendance.student_id == user.id)).all()
-    return {"user": UserRead.model_validate(user), "courses": [CourseRead.model_validate(item) for item in courses], "payments": [PaymentRead.model_validate(item) for item in payments], "analytics": {"enrolled_courses": len(courses), "attendance_percent": round(sum(1 for item in attendance if item.status == "present") / len(attendance) * 100, 2) if attendance else 0, "paid_amount": sum(float(item.amount) for item in payments if item.status in {PaymentStatus.paid, PaymentStatus.late_paid}), "pending_dues": sum(1 for item in payments if item.status in {PaymentStatus.pending, PaymentStatus.overdue})}}
+    course_map = {course.id: course for course in courses}
+    enrolled = []
+    for enrollment in enrollments:
+        course = course_map.get(enrollment.course_id)
+        if not course:
+            continue
+        scheme = db.get(FeeScheme, enrollment.fee_scheme_id) if enrollment.fee_scheme_id else None
+        enrolled.append({
+            "enrollment": EnrollmentRead.model_validate(enrollment),
+            "course": CourseRead.model_validate(course),
+            "fee_scheme": FeeSchemeRead.model_validate(scheme) if scheme else None,
+        })
+    return {
+        "user": UserDetailRead.model_validate(user),
+        "student_profile": StudentProfileRead.model_validate(user.student_profile) if user.student_profile else None,
+        "enrolled_courses": enrolled,
+        "payments": [PaymentRead.model_validate(item) for item in payments],
+        "analytics": {
+            "enrolled_courses": len(courses),
+            "attendance_percent": round(sum(1 for item in attendance if item.status == "present") / len(attendance) * 100, 2) if attendance else 0,
+            "paid_amount": sum(float(item.amount) for item in payments if item.status in {PaymentStatus.paid, PaymentStatus.late_paid}),
+            "pending_dues": sum(1 for item in payments if item.status in {PaymentStatus.pending, PaymentStatus.overdue}),
+        },
+    }
+
+
+@router.put("/users/{user_id}/enrollments/{course_id}/access", response_model=EnrollmentRead)
+def set_enrollment_access(user_id: str, course_id: str, payload: EnrollmentAccessIn, db: Session = Depends(get_db), current_user: User = Depends(staff_or_admin)) -> Enrollment:
+    """Admin grants/updates a student's course access with a chosen subscription plan."""
+    course = _require_course_access(db, current_user, course_id)
+    student = db.get(User, user_id)
+    if not student or student.role != UserRole.student:
+        raise HTTPException(status_code=404, detail="Student not found")
+    enrollment = db.scalar(select(Enrollment).where(Enrollment.student_id == student.id, Enrollment.course_id == course.id))
+    if not enrollment:
+        enrollment = Enrollment(student_id=student.id, course_id=course.id)
+        db.add(enrollment)
+        db.flush()
+    if payload.fee_scheme_id:
+        scheme = db.get(FeeScheme, payload.fee_scheme_id)
+        if not scheme or scheme.course_id != course.id:
+            raise HTTPException(status_code=404, detail="Fee scheme not found for this course")
+        enrollment.fee_scheme_id = scheme.id
+        if scheme.scheme_type.value == "one_time":
+            enrollment.access_until = date.today() + timedelta(days=max(payload.access_days or 3650, 3650))
+        elif payload.access_days:
+            base = max(date.today(), enrollment.access_until or date.today())
+            enrollment.access_until = base + timedelta(days=payload.access_days)
+    if payload.access_until:
+        enrollment.access_until = payload.access_until
+    enrollment.is_active = payload.is_active
+    enrollment.payment_state = "active" if payload.is_active else "blocked"
+    if payload.is_active:
+        enrollment.blocked_reason = None
+        enrollment.blocked_at = None
+    db.commit()
+    db.refresh(enrollment)
+    return enrollment
+
+
+@router.put("/users/{user_id}/enrollments/{course_id}/block", response_model=EnrollmentRead)
+def block_enrollment_access(user_id: str, course_id: str, payload: EnrollmentBlockIn, db: Session = Depends(get_db), current_user: User = Depends(staff_or_admin)) -> Enrollment:
+    """Admin blocks a specific course for a student with a reason message."""
+    course = _require_course_access(db, current_user, course_id)
+    student = db.get(User, user_id)
+    if not student or student.role != UserRole.student:
+        raise HTTPException(status_code=404, detail="Student not found")
+    enrollment = db.scalar(select(Enrollment).where(Enrollment.student_id == student.id, Enrollment.course_id == course.id))
+    if not enrollment:
+        raise HTTPException(status_code=404, detail="Enrollment not found")
+    enrollment.is_active = payload.is_active
+    enrollment.payment_state = "blocked"
+    enrollment.blocked_reason = payload.reason
+    from datetime import datetime as _dt
+    enrollment.blocked_at = _dt.utcnow()
+    db.commit()
+    db.refresh(enrollment)
+    return enrollment
 
 
 @router.get("/courses", response_model=Page[CourseRead])
@@ -300,6 +412,40 @@ def delete_course(course_id: str, db: Session = Depends(get_db), current_user: U
     db.commit()
 
 
+@router.get("/courses/{course_id}/detail")
+def course_edit_detail(course_id: str, db: Session = Depends(get_db), current_user: User = Depends(educator_staff_admin)) -> dict[str, Any]:
+    """Admin/staff view of a course plus its fee schemes for editing."""
+    course = _require_course_access(db, current_user, course_id)
+    schemes = db.scalars(select(FeeScheme).where(FeeScheme.course_id == course.id).order_by(FeeScheme.total_amount.asc())).all()
+    return {
+        "course": CourseRead.model_validate(course),
+        "fee_schemes": [FeeSchemeRead.model_validate(scheme) for scheme in schemes],
+    }
+
+
+@router.put("/fee-schemes/{scheme_id}", response_model=FeeSchemeRead)
+def update_fee_scheme(scheme_id: str, payload: FeeSchemeUpdate, db: Session = Depends(get_db), current_user: User = Depends(staff_or_admin)) -> FeeScheme:
+    scheme = db.get(FeeScheme, scheme_id)
+    if not scheme:
+        raise HTTPException(status_code=404, detail="Fee scheme not found")
+    _require_course_access(db, current_user, scheme.course_id)
+    for key, value in payload.model_dump(exclude_unset=True).items():
+        setattr(scheme, key, value)
+    db.commit()
+    db.refresh(scheme)
+    return scheme
+
+
+@router.delete("/fee-schemes/{scheme_id}", status_code=204)
+def delete_fee_scheme(scheme_id: str, db: Session = Depends(get_db), current_user: User = Depends(staff_or_admin)) -> None:
+    scheme = db.get(FeeScheme, scheme_id)
+    if not scheme:
+        raise HTTPException(status_code=404, detail="Fee scheme not found")
+    _require_course_access(db, current_user, scheme.course_id)
+    db.delete(scheme)
+    db.commit()
+
+
 @router.get("/fee-schemes", response_model=Page[FeeSchemeRead])
 def list_fee_schemes(
     course_id: str | None = None,
@@ -326,7 +472,16 @@ def create_fee_scheme(payload: FeeSchemeIn, db: Session = Depends(get_db), _: Us
 
 @router.post("/enrollments", status_code=201)
 def enroll(course_id: str, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)) -> dict[str, str]:
-    raise HTTPException(status_code=403, detail="Students have view-only LMS access. Staff must manage enrolments from a course.")
+    """Keep the legacy endpoint useful while enforcing the paid enrollment flow."""
+    if current_user.role != UserRole.student:
+        raise HTTPException(status_code=403, detail="Only students can enroll in a course")
+    course = _require_course_access(db, current_user, course_id)
+    if course.status != CourseStatus.published:
+        raise HTTPException(status_code=404, detail="Course is not available for enrollment")
+    enrollment = db.scalar(select(Enrollment).where(Enrollment.student_id == current_user.id, Enrollment.course_id == course.id))
+    if enrollment and enrollment.is_active:
+        return {"status": "already_enrolled"}
+    return {"status": "payment_required"}
 
 
 @router.post("/courses/{course_id}/enrollments", status_code=201)
@@ -403,6 +558,9 @@ def start_payment(payload: PaymentStartIn, db: Session = Depends(get_db), curren
     scheme = db.get(FeeScheme, payload.fee_scheme_id)
     if not scheme or scheme.course_id != payload.course_id or not scheme.is_active:
         raise HTTPException(status_code=404, detail="Fee scheme not found for this course")
+    course = db.get(Course, payload.course_id)
+    if not course or course.status != CourseStatus.published:
+        raise HTTPException(status_code=404, detail="Course is not available for enrollment")
     if payload.installment_number > scheme.installment_count:
         raise HTTPException(status_code=400, detail="Installment number exceeds the selected fee plan")
     existing = db.scalar(

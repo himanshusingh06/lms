@@ -1,4 +1,4 @@
-# Raj Coach LMS
+# RAJ PCM AI CLASSES
 
 Full-stack LMS for an online coaching institute with FastAPI, PostgreSQL, Alembic, JWT auth, RBAC, React, TypeScript, Material UI, TanStack Query, Redux Toolkit, Redis/Celery, and MinIO-ready file storage.
 
@@ -39,10 +39,19 @@ The app is local-first by default and uses SQLite from `backend/.env`:
 ```text
 DATABASE_URL=sqlite:///./lms_local.db
 PAYMENT_PROVIDER=mock
-INSTITUTE_NAME="Raj Coach LMS"
+INSTITUTE_NAME="RAJ PCM AI CLASSES"
 ```
 
-Change `INSTITUTE_NAME` in `backend/.env` and `VITE_INSTITUTE_NAME` in `frontend/.env` when the institute name changes.
+The shipped configuration uses `RAJ PCM AI CLASSES`. Contact students via WhatsApp/phone at `6361198195` and email at `rajnish.amca@gmail.com`.
+
+## Student enrollment flow
+
+1. Visitors browse published programmes at `/courses` and open a course detail page.
+2. New students create an account; existing students sign in and return to the selected programme.
+3. The student selects a fee plan and is sent to the configured PhonePe checkout.
+4. PhonePe callback/verification activates the enrollment. The programme then appears under **My enrolled courses** in the student LMS.
+
+For local development, `PAYMENT_PROVIDER=mock` makes the payment-return verification button complete the same enrollment flow without a real transaction. Use real PhonePe credentials and callback URLs only in the secure deployment environment.
 
 Seeded login password for every demo account:
 

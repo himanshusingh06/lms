@@ -135,8 +135,15 @@ def apply_verified_payment(db: Session, order: PaymentOrder, status: PaymentStat
             db.add(enrollment)
             db.flush()
         order.enrollment_id = enrollment.id
-        base_date = max(date.today(), enrollment.access_until or date.today())
-        enrollment.access_until = base_date + timedelta(days=scheme.access_days_per_payment)
+        enrollment.fee_scheme_id = scheme.id
+        enrollment.blocked_reason = None
+        enrollment.blocked_at = None
+        if scheme.scheme_type.value == "one_time":
+            # Full payment → access until the course is deleted (effectively far future).
+            enrollment.access_until = date.today() + timedelta(days=3650)
+        else:
+            base_date = max(date.today(), enrollment.access_until or date.today())
+            enrollment.access_until = base_date + timedelta(days=scheme.access_days_per_payment)
         enrollment.is_active = True
         enrollment.payment_state = "late_paid" if status == PaymentStatus.late_paid else "active"
         if order.installment_number < scheme.installment_count:

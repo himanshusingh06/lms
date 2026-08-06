@@ -4,12 +4,22 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_current_user, staff_or_admin
+from app.api.deps import admin_only, get_current_user, staff_or_admin
 from app.core.config import settings
 from app.core.security import create_token, get_password_hash, verify_password
 from app.db.session import get_db
-from app.models import EducatorProfile, StaffProfile, StudentProfile, User, UserRole
-from app.schemas.common import LoginRequest, StudentRegister, Token, UserCreate, UserRead, UserUpdate
+from app.models import EducatorProfile, Notification, StaffProfile, StudentProfile, User, UserRole
+from app.schemas.common import (
+    BlockAccountIn,
+    LoginRequest,
+    StudentProfileUpdate,
+    StudentRegister,
+    Token,
+    UserCreate,
+    UserDetailRead,
+    UserRead,
+    UserUpdate,
+)
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 
@@ -139,6 +149,62 @@ def update_internal_user(
         profile.department = data.get("department", profile.department)
         profile.designation = data.get("designation", profile.designation)
         db.add(profile)
+    db.commit()
+    db.refresh(user)
+    return user
+
+
+@router.put("/users/{user_id}/student-profile", response_model=UserDetailRead)
+def update_student_profile(
+    user_id: str,
+    payload: StudentProfileUpdate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(staff_or_admin),
+) -> User:
+    """Admin/staff updates all registration data for a student account."""
+    user = db.get(User, user_id)
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+    if user.role != UserRole.student:
+        raise HTTPException(status_code=400, detail="Only student profiles can be edited")
+    profile = user.student_profile or StudentProfile(user_id=user.id)
+    profile.date_of_birth = payload.date_of_birth
+    profile.gender = payload.gender
+    profile.class_level = payload.class_level
+    profile.school_name = payload.school_name
+    profile.parent_name = payload.parent_name
+    profile.parent_contact_number = payload.parent_contact_number
+    profile.address = payload.address
+    profile.city = payload.city
+    profile.state = payload.state
+    profile.pincode = payload.pincode
+    db.add(profile)
+    user.full_name = payload.full_name or user.full_name
+    user.mobile_number = payload.mobile_number or user.mobile_number
+    db.commit()
+    db.refresh(user)
+    return user
+
+
+@router.put("/users/{user_id}/block", response_model=UserDetailRead)
+def block_user_account(
+    user_id: str,
+    payload: BlockAccountIn,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(admin_only),
+) -> User:
+    """Admin blocks/suspends an account with a reason shown to the user."""
+    user = db.get(User, user_id)
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+    if user.id == current_user.id:
+        raise HTTPException(status_code=400, detail="You cannot block your own account")
+    user.is_active = not payload.blocked
+    user.suspended_reason = payload.reason if payload.blocked else None
+    if payload.blocked:
+        db.add(Notification(user_id=user.id, title="Account suspended", body=payload.reason or "Your account has been suspended.", channel="in_app"))
+    else:
+        db.add(Notification(user_id=user.id, title="Account restored", body="Your account access has been restored.", channel="in_app"))
     db.commit()
     db.refresh(user)
     return user

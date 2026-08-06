@@ -24,6 +24,45 @@ class UserRead(BaseModel):
     is_verified: bool
 
 
+class StudentProfileRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    date_of_birth: date | None = None
+    gender: str | None = None
+    class_level: str | None = None
+    school_name: str | None = None
+    parent_name: str | None = None
+    parent_contact_number: str | None = None
+    address: str | None = None
+    city: str | None = None
+    state: str | None = None
+    pincode: str | None = None
+
+
+class UserDetailRead(UserRead):
+    student_profile: StudentProfileRead | None = None
+    suspended_reason: str | None = None
+
+
+class StudentProfileUpdate(BaseModel):
+    full_name: str | None = None
+    mobile_number: str | None = None
+    date_of_birth: date | None = None
+    gender: str | None = None
+    class_level: str | None = None
+    school_name: str | None = None
+    parent_name: str | None = None
+    parent_contact_number: str | None = None
+    address: str | None = None
+    city: str | None = None
+    state: str | None = None
+    pincode: str | None = None
+
+
+class BlockAccountIn(BaseModel):
+    reason: str = ""
+    blocked: bool = False
+
+
 class LoginRequest(BaseModel):
     email: str
     password: str
@@ -105,6 +144,45 @@ class FeeSchemeIn(BaseModel):
     is_active: bool = True
 
 
+class FeeSchemeUpdate(BaseModel):
+    name: str | None = None
+    scheme_type: FeeSchemeType | None = None
+    total_amount: float | None = None
+    upfront_amount: float | None = None
+    installment_count: int | None = Field(default=None, ge=1, le=24)
+    interval_days: int | None = Field(default=None, ge=1)
+    grace_days: int | None = Field(default=None, ge=0)
+    access_days_per_payment: int | None = Field(default=None, ge=1)
+    is_active: bool | None = None
+
+
+class EnrollmentAccessIn(BaseModel):
+    """Admin grants/updates a student's course access with a chosen plan."""
+    fee_scheme_id: UUID | None = None
+    access_until: date | None = None
+    is_active: bool = True
+    access_days: int | None = Field(default=None, ge=1, le=3660)
+
+
+class EnrollmentBlockIn(BaseModel):
+    """Admin blocks access to a specific course for a student with a reason."""
+    reason: str
+    is_active: bool = False
+
+
+class EnrollmentRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: UUID
+    course_id: UUID
+    progress_percent: int
+    is_active: bool
+    access_until: date | None = None
+    payment_state: str
+    fee_scheme_id: UUID | None = None
+    blocked_reason: str | None = None
+    blocked_at: datetime | None = None
+
+
 class PaymentStartIn(BaseModel):
     course_id: UUID
     fee_scheme_id: UUID
@@ -131,6 +209,15 @@ class FeeSchemeRead(FeeSchemeIn):
     model_config = ConfigDict(from_attributes=True)
     id: UUID
     created_at: datetime
+
+
+class PublicCourseDetail(BaseModel):
+    """The public course card plus the fee choices needed before checkout."""
+
+    course: CourseRead
+    fee_schemes: list[FeeSchemeRead]
+    learning_outcomes: list[str]
+    live_classes_per_week: int
 
 
 class ScheduleIn(BaseModel):

@@ -5,8 +5,8 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    app_name: str = "Raj Coach LMS"
-    institute_name: str = "Raj Coach LMS"
+    app_name: str = "RAJ PCM AI CLASSES"
+    institute_name: str = "RAJ PCM AI CLASSES"
     environment: str = "local"
     secret_key: str = "change-me"
     algorithm: str = "HS256"
